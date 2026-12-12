@@ -1,0 +1,750 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>Smart Shoulder 360° AI Camera</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
+
+<style>
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #eef8f7;
+  color: #17364b;
+}
+
+header {
+  background: linear-gradient(135deg,#0f766e,#164e63);
+  color: white;
+  padding: 25px 12px;
+  text-align: center;
+}
+
+header h1 {
+  margin: 0 0 10px;
+}
+
+main {
+  max-width: 850px;
+  margin: auto;
+  padding: 15px;
+}
+
+section {
+  background: white;
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 15px;
+  box-shadow: 0 4px 15px #00000010;
+}
+
+h2 {
+  color: #0f766e;
+  margin-top: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2,1fr);
+  gap: 12px;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+}
+
+select, button {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 16px;
+  margin-top: 8px;
+}
+
+select {
+  border: 1px solid #b7d3d2;
+  background: white;
+}
+
+button {
+  border: none;
+  color: white;
+  background: #0f766e;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.red {
+  background: #dc2626;
+}
+
+.blue {
+  background: #2563eb;
+}
+
+.orange {
+  background: #d97706;
+}
+
+.camera {
+  position: relative;
+  background: #172b3a;
+  border-radius: 15px;
+  overflow: hidden;
+  min-height: 180px;
+}
+
+video {
+  display: block;
+  width: 100%;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.angle {
+  text-align: center;
+  font-size: 72px;
+  font-weight: bold;
+  color: #0f766e;
+  padding: 15px;
+}
+
+.metric {
+  background: #e5f6f2;
+  padding: 15px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.metric strong {
+  display: block;
+  font-size: 32px;
+  margin-top: 8px;
+  color: #0f766e;
+}
+
+.warning {
+  background: #fff5dc;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 15px;
+}
+
+#status {
+  text-align: center;
+  line-height: 1.6;
+}
+
+footer {
+  text-align: center;
+  color: #64748b;
+  padding: 25px;
+  line-height: 1.6;
+}
+
+@media(max-width: 480px) {
+  header h1 {
+    font-size: 26px;
+  }
+
+  section {
+    padding: 15px;
+  }
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Smart Shoulder 360°</h1>
+  <div>AI CAMERA EDITION V2.0</div>
+  <p>SMART PT LAPLAE</p>
+  <div>งานกายภาพบำบัด โรงพยาบาลลับแล</div>
+</header>
+
+<main>
+
+<section>
+
+  <h2>⚙️ ตั้งค่าการวัด</h2>
+
+  <div class="warning">
+    ระบบต้นแบบสำหรับทดลองเท่านั้น
+    ค่าที่ได้เป็นมุมฉายสองมิติ
+    ยังไม่ผ่านการตรวจสอบความแม่นยำทางคลินิก
+    ไม่บันทึกภาพหรือวิดีโอ
+    และไม่เชื่อมต่อฐานข้อมูลผู้ป่วย
+  </div>
+
+  <div class="grid">
+
+    <label>
+      ข้อไหล่
+      <select id="side">
+        <option value="right">ขวา</option>
+        <option value="left">ซ้าย</option>
+      </select>
+    </label>
+
+    <label>
+      การเคลื่อนไหว
+      <select id="mode">
+        <option value="flex">Flexion</option>
+        <option value="abd">Abduction</option>
+      </select>
+    </label>
+
+  </div>
+
+  <label style="margin-top:15px">
+    เลือกกล้อง
+    <select id="facing">
+      <option value="user">กล้องหน้า</option>
+      <option value="environment">กล้องหลัง</option>
+    </select>
+  </label>
+
+  <p id="guide">
+    Flexion: ใช้มุมมองด้านข้าง
+  </p>
+
+</section>
+
+<section>
+
+  <h2>📷 AI Shoulder Camera</h2>
+
+  <div class="camera">
+
+    <video id="video"
+           autoplay
+           muted
+           playsinline></video>
+
+    <canvas id="canvas"></canvas>
+
+  </div>
+
+  <div id="angle" class="angle">—</div>
+
+  <p id="status">พร้อมทดสอบกล้อง</p>
+
+  <div class="grid">
+
+    <button id="start" onclick="startCamera()">
+      เปิดกล้อง
+    </button>
+
+    <button class="red" onclick="stopCamera()">
+      ปิดกล้อง
+    </button>
+
+  </div>
+
+  <button class="blue" onclick="captureAngle()">
+    📌 เก็บค่าองศาปัจจุบัน
+  </button>
+
+  <button class="orange" onclick="resetValues()">
+    เริ่มการวัดใหม่
+  </button>
+
+</section>
+
+<section>
+
+  <h2>📊 ผลการวัดทดลอง</h2>
+
+  <div class="grid">
+
+    <div class="metric">
+      องศาปัจจุบัน
+      <strong id="current">—</strong>
+    </div>
+
+    <div class="metric">
+      องศาสูงสุดที่ตรวจพบ
+      <strong id="maximum">—</strong>
+    </div>
+
+    <div class="metric">
+      Flexion
+      <strong id="flex">—</strong>
+    </div>
+
+    <div class="metric">
+      Abduction
+      <strong id="abd">—</strong>
+    </div>
+
+  </div>
+
+  <button class="blue" onclick="copyResult()">
+    📋 คัดลอกผลการวัด
+  </button>
+
+  <p id="copyStatus"></p>
+
+</section>
+
+</main>
+
+<footer>
+  Smart Shoulder 360° V2.0<br>
+  SMART PT LAPLAE<br>
+  งานกายภาพบำบัด โรงพยาบาลลับแล
+</footer>
+
+<script>
+
+const $ = id => document.getElementById(id);
+
+let stream = null;
+let pose = null;
+let running = false;
+let starting = false;
+let session = 0;
+
+let currentAngle = null;
+let maximumAngle = null;
+
+const saved = {
+  flex: null,
+  abd: null
+};
+
+
+// =====================================
+// เปิดกล้อง
+// =====================================
+
+async function startCamera() {
+
+  if (running || starting) return;
+
+  starting = true;
+  $('start').disabled = true;
+
+  const token = ++session;
+
+  $('status').textContent = 'กำลังเปิดกล้อง...';
+
+  try {
+
+    if (!window.isSecureContext) {
+      throw new Error('ต้องเปิดเว็บผ่าน HTTPS');
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('เบราว์เซอร์ไม่รองรับกล้อง');
+    }
+
+    if (!window.Pose) {
+      throw new Error('โหลด MediaPipe ไม่สำเร็จ');
+    }
+
+    const newStream =
+      await navigator.mediaDevices.getUserMedia({
+
+        video: {
+          facingMode: {
+            ideal: $('facing').value
+          },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+
+        audio: false
+
+      });
+
+    if (token !== session) {
+
+      newStream.getTracks().forEach(t => t.stop());
+      return;
+
+    }
+
+    stream = newStream;
+
+    $('video').srcObject = stream;
+
+    await $('video').play();
+
+    if (token !== session) return;
+
+    const model = new Pose({
+
+      locateFile: file =>
+        'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/'
+        + file
+
+    });
+
+    pose = model;
+
+    model.setOptions({
+
+      modelComplexity: 1,
+      smoothLandmarks: true,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.65
+
+    });
+
+    model.onResults(results => {
+
+      if (token === session && running) {
+        drawResults(results);
+      }
+
+    });
+
+    running = true;
+
+    $('status').textContent =
+      'เปิดกล้องสำเร็จ กำลังโหลด AI...';
+
+    async function frame() {
+
+      if (!running || token !== session) return;
+
+      try {
+
+        await model.send({
+          image: $('video')
+        });
+
+        if (running && token === session) {
+          requestAnimationFrame(frame);
+        } else {
+          await model.close();
+        }
+
+      } catch(error) {
+
+        if (token === session) {
+
+          stopCamera();
+
+          $('status').textContent =
+            'AI Error: ' + error.message;
+
+        }
+
+        try {
+          await model.close();
+        } catch(e) {}
+
+      }
+
+    }
+
+    frame();
+
+  } catch(error) {
+
+    if (token === session) {
+
+      stopCamera();
+
+      $('status').textContent =
+        error.name + ': ' + error.message;
+
+    }
+
+  } finally {
+
+    starting = false;
+    $('start').disabled = running;
+
+  }
+
+}
+
+
+// =====================================
+// ปิดกล้อง
+// =====================================
+
+function stopCamera() {
+
+  running = false;
+  session++;
+
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+  }
+
+  stream = null;
+  pose = null;
+
+  $('video').srcObject = null;
+
+  const canvas = $('canvas');
+
+  canvas.getContext('2d').clearRect(
+    0,0,canvas.width,canvas.height
+  );
+
+  currentAngle = null;
+
+  $('angle').textContent = '—';
+  $('current').textContent = '—';
+  $('status').textContent = 'ปิดกล้องแล้ว';
+  $('start').disabled = starting;
+
+}
+
+
+// =====================================
+// ตรวจจับจุดข้อต่อและคำนวณมุม
+// =====================================
+
+function drawResults(results) {
+
+  const video = $('video');
+  const canvas = $('canvas');
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  const ctx = canvas.getContext('2d');
+
+  currentAngle = null;
+
+  $('angle').textContent = '—';
+  $('current').textContent = '—';
+
+  const landmarks = results.poseLandmarks;
+
+  if (!landmarks) {
+
+    $('status').textContent =
+      'ยังตรวจไม่พบจุดข้อต่อ';
+
+    return;
+
+  }
+
+  const left = $('side').value === 'left';
+
+  const points = [
+
+    landmarks[left ? 23 : 24],
+    landmarks[left ? 11 : 12],
+    landmarks[left ? 13 : 14]
+
+  ];
+
+  if (points.some(p => !p || p.visibility < 0.7)) {
+
+    $('status').textContent =
+      'ตรวจจับจุดข้อต่อไม่ชัดเจน';
+
+    return;
+
+  }
+
+  const [a,b,c] = points.map(p => [
+
+    p.x * canvas.width,
+    p.y * canvas.height
+
+  ]);
+
+  const u = [a[0]-b[0], a[1]-b[1]];
+  const v = [c[0]-b[0], c[1]-b[1]];
+
+  const length =
+    Math.hypot(...u) * Math.hypot(...v);
+
+  if (!length) return;
+
+  const cosine = Math.max(-1, Math.min(1,
+
+    (u[0]*v[0] + u[1]*v[1]) / length
+
+  ));
+
+  currentAngle = Math.round(
+    Math.acos(cosine) * 180 / Math.PI
+  );
+
+  maximumAngle = maximumAngle === null
+    ? currentAngle
+    : Math.max(maximumAngle,currentAngle);
+
+  $('angle').textContent = currentAngle + '°';
+  $('current').textContent = currentAngle + '°';
+  $('maximum').textContent = maximumAngle + '°';
+
+  $('status').textContent =
+    'กำลังตรวจจับจุดข้อต่อ (ค่าทดลอง)';
+
+  ctx.strokeStyle = '#2dd4bf';
+  ctx.lineWidth = 5;
+
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.lineTo(...c);
+  ctx.stroke();
+
+  [a,b,c].forEach(p => {
+
+    ctx.beginPath();
+    ctx.arc(p[0],p[1],8,0,Math.PI*2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+
+  });
+
+}
+
+
+// =====================================
+// เก็บผลการวัด
+// =====================================
+
+function captureAngle() {
+
+  if (!running || currentAngle === null) {
+
+    alert('ยังไม่มีค่าองศาที่ตรวจจับได้');
+    return;
+
+  }
+
+  const mode = $('mode').value;
+
+  saved[mode] = currentAngle;
+
+  $(mode).textContent = currentAngle + '°';
+
+}
+
+
+// =====================================
+// เริ่มการวัดใหม่
+// =====================================
+
+function resetValues() {
+
+  currentAngle = null;
+  maximumAngle = null;
+
+  saved.flex = null;
+  saved.abd = null;
+
+  ['angle','current','maximum','flex','abd']
+    .forEach(id => {
+
+      $(id).textContent = '—';
+
+    });
+
+  $('copyStatus').textContent = '';
+
+}
+
+
+// =====================================
+// คัดลอกผลการวัด
+// =====================================
+
+async function copyResult() {
+
+  const side = $('side').value === 'left'
+    ? 'ซ้าย' : 'ขวา';
+
+  const format = n => n === null
+    ? 'ยังไม่ได้วัด' : n + '°';
+
+  const text = [
+
+    'Smart Shoulder 360° - ผลทดลอง',
+    'ข้อไหล่: ' + side,
+    'Flexion: ' + format(saved.flex),
+    'Abduction: ' + format(saved.abd),
+    'ยังไม่ผ่านการตรวจสอบทางคลินิก'
+
+  ].join('\n');
+
+  try {
+
+    await navigator.clipboard.writeText(text);
+
+    $('copyStatus').textContent =
+      'คัดลอกผลสำเร็จ';
+
+  } catch(error) {
+
+    $('copyStatus').textContent =
+      'ไม่สามารถคัดลอกได้';
+
+  }
+
+}
+
+
+// =====================================
+// เปลี่ยนการตั้งค่า
+// =====================================
+
+$('side').onchange = resetValues;
+
+$('mode').onchange = function() {
+
+  currentAngle = null;
+  maximumAngle = null;
+
+  $('angle').textContent = '—';
+  $('current').textContent = '—';
+  $('maximum').textContent = '—';
+
+  $('guide').textContent =
+    this.value === 'flex'
+    ? 'Flexion: ใช้มุมมองด้านข้าง'
+    : 'Abduction: ใช้มุมมองด้านหน้า';
+
+};
+
+$('facing').onchange = function() {
+
+  stopCamera();
+
+  $('status').textContent =
+    'เลือกกล้องแล้ว กรุณากดเปิดกล้อง';
+
+};
+
+window.addEventListener('pagehide',stopCamera);
+
+</script>
+
+</body>
+</html>
