@@ -1,4 +1,4 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
@@ -177,6 +177,18 @@ select,button {min-width:0;white-space:normal;}
 #photoPreview {display:block;width:100%;height:auto;border-radius:12px;}
 #photoPreview[hidden] {display:none;}
 @media(max-width:480px){main{padding:10px;} .metric{padding:10px;} .angle{font-size:52px;}}
+
+.actionDock {position:fixed;bottom:0;left:0;right:0;z-index:100;background:white;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));box-shadow:0 -3px 16px #0002;}
+.actionDock .grid {max-width:850px;margin:auto;gap:6px;}
+.actionDock button {margin:0;padding:10px 5px;min-height:44px;font-size:14px;}
+#photoStatus {max-width:850px;margin:0 auto 4px;font-size:13px;text-align:center;overflow-wrap:anywhere;}
+body {padding-bottom:190px;}
+#photoPreview {max-height:48vh;max-height:48dvh;object-fit:contain;background:#172b3a;}
+.camera {min-height:0;max-height:48vh;max-height:48dvh;width:fit-content;max-width:100%;margin:auto;}
+.camera video {width:auto;max-width:100%;max-height:48vh;max-height:48dvh;object-fit:contain;}
+.camera[hidden] {display:none;}
+.angle {font-size:42px;padding:4px;}
+@media(max-width:480px){section{padding:12px;} header{padding:12px;} }
 </style>
 </head>
 
@@ -184,7 +196,7 @@ select,button {min-width:0;white-space:normal;}
 
 <header>
   <h1>Smart Shoulder 360°</h1>
-  <div>AI CAMERA EDITION V2.2</div>
+  <div>AI CAMERA EDITION V2.3</div>
   <p>SMART PT LAPLAE</p>
   <div>งานกายภาพบำบัด โรงพยาบาลลับแล</div>
 </header>
@@ -274,11 +286,16 @@ select,button {min-width:0;white-space:normal;}
 
   <label style="margin-top:15px"><input type="checkbox" id="hideFace" checked onchange="clearPhoto()"> ปิดบังบริเวณศีรษะ (โดยประมาณ)</label>
 <p>ใช้เฉพาะภาพทดลองที่ได้รับอนุญาต ตรวจสอบภาพก่อนบันทึก การปิดบังอัตโนมัติไม่รับประกันการไม่ระบุตัวบุคคล</p>
-<button onclick="capturePhoto()">📸 เก็บค่าองศาพร้อมภาพ</button>
 <img id="photoPreview" hidden alt="ภาพผลการวัดทดลอง" style="margin-top:12px">
-<button id="downloadPhoto" disabled onclick="downloadPhoto()">💾 บันทึกภาพ JPG ลงเครื่อง</button>
-<button class="red" onclick="clearPhoto()">ลบภาพตัวอย่าง</button>
-<p id="photoStatus" role="status"></p>
+<div class="actionDock">
+  <div id="photoStatus" role="status" aria-live="polite"></div>
+  <div class="grid">
+    <button onclick="capturePhoto()">📸 จับภาพ + มุม</button>
+    <button class="blue" id="downloadPhoto" disabled onclick="downloadPhoto()">💾 บันทึก JPG</button>
+    <button class="red" onclick="clearPhoto()">ลบภาพ / กลับกล้อง</button>
+    <button class="blue" onclick="copyResult(); document.getElementById('copyStatus').scrollIntoView({block:'center'});">📋 คัดลอก ROM</button>
+  </div>
+</div>
 <button class="orange" onclick="resetValues()">
     เริ่มการวัดใหม่
   </button>
@@ -324,7 +341,7 @@ select,button {min-width:0;white-space:normal;}
 </main>
 
 <footer>
-  Smart Shoulder 360° V2.2<br>
+  Smart Shoulder 360° V2.3<br>
   SMART PT LAPLAE<br>
   งานกายภาพบำบัด โรงพยาบาลลับแล
 </footer>
@@ -780,6 +797,7 @@ function clearPhoto() {
   photoUrl = null;
   $('photoPreview').removeAttribute('src');
   $('photoPreview').hidden = true;
+  document.querySelector('.camera').hidden = false;
   $('downloadPhoto').disabled = true;
   $('photoStatus').textContent = '';
 }
@@ -809,7 +827,7 @@ function capturePhoto() {
   c.fillText(`${mode} ${f.angle}° | ข้อไหล่${side}`,w*0.035,h+w*0.065);
   c.font=`${Math.round(w*0.028)}px Arial`;
   c.fillText(f.time.toLocaleString('th-TH'),w*0.035,h+w*0.11);
-  c.fillText('SMART PT LAPLAE | Smart Shoulder 360° V2.2',w*0.035,h+w*0.15);
+  c.fillText('SMART PT LAPLAE | Smart Shoulder 360° V2.3',w*0.035,h+w*0.15);
   c.fillText('ผลทดลอง มุมฉาย 2 มิติ ยังไม่ผ่านการตรวจสอบทางคลินิก',w*0.035,h+w*0.19);
   out.toBlob(blob=>{
     if(generation!==photoGeneration) return;
@@ -817,6 +835,8 @@ function capturePhoto() {
     photoUrl=URL.createObjectURL(blob);
     $('photoPreview').src=photoUrl; $('photoPreview').hidden=false;
     $('downloadPhoto').disabled=false;
+    document.querySelector('.camera').hidden=true;
+    $('photoPreview').scrollIntoView({block:'center',behavior:'instant'});
     saved[f.mode]=f.angle; $(f.mode).textContent=f.angle+'°';
     $('photoStatus').textContent='เก็บค่าและภาพแล้ว กรุณาตรวจสอบภาพก่อนบันทึก';
   },'image/jpeg',0.92);
