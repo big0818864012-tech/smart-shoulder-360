@@ -1,5 +1,4 @@
-
-<!DOCTYPE html>
+!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
@@ -173,6 +172,11 @@ footer {
   }
 }
 
+.grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+select,button {min-width:0;white-space:normal;}
+#photoPreview {display:block;width:100%;height:auto;border-radius:12px;}
+#photoPreview[hidden] {display:none;}
+@media(max-width:480px){main{padding:10px;} .metric{padding:10px;} .angle{font-size:52px;}}
 </style>
 </head>
 
@@ -180,7 +184,7 @@ footer {
 
 <header>
   <h1>Smart Shoulder 360°</h1>
-  <div>AI CAMERA EDITION V2.0</div>
+  <div>AI CAMERA EDITION V2.2</div>
   <p>SMART PT LAPLAE</p>
   <div>งานกายภาพบำบัด โรงพยาบาลลับแล</div>
 </header>
@@ -195,7 +199,7 @@ footer {
     ระบบต้นแบบสำหรับทดลองเท่านั้น
     ค่าที่ได้เป็นมุมฉายสองมิติ
     ยังไม่ผ่านการตรวจสอบความแม่นยำทางคลินิก
-    ไม่บันทึกภาพหรือวิดีโอ
+    บันทึกภาพนิ่งลงเครื่องเมื่อกดปุ่มเท่านั้น ไม่บันทึกวิดีโอ
     และไม่เชื่อมต่อฐานข้อมูลผู้ป่วย
   </div>
 
@@ -268,7 +272,14 @@ footer {
     📌 เก็บค่าองศาปัจจุบัน
   </button>
 
-  <button class="orange" onclick="resetValues()">
+  <label style="margin-top:15px"><input type="checkbox" id="hideFace" checked onchange="clearPhoto()"> ปิดบังบริเวณศีรษะ (โดยประมาณ)</label>
+<p>ใช้เฉพาะภาพทดลองที่ได้รับอนุญาต ตรวจสอบภาพก่อนบันทึก การปิดบังอัตโนมัติไม่รับประกันการไม่ระบุตัวบุคคล</p>
+<button onclick="capturePhoto()">📸 เก็บค่าองศาพร้อมภาพ</button>
+<img id="photoPreview" hidden alt="ภาพผลการวัดทดลอง" style="margin-top:12px">
+<button id="downloadPhoto" disabled onclick="downloadPhoto()">💾 บันทึกภาพ JPG ลงเครื่อง</button>
+<button class="red" onclick="clearPhoto()">ลบภาพตัวอย่าง</button>
+<p id="photoStatus" role="status"></p>
+<button class="orange" onclick="resetValues()">
     เริ่มการวัดใหม่
   </button>
 
@@ -313,7 +324,7 @@ footer {
 </main>
 
 <footer>
-  Smart Shoulder 360° V2.0<br>
+  Smart Shoulder 360° V2.2<br>
   SMART PT LAPLAE<br>
   งานกายภาพบำบัด โรงพยาบาลลับแล
 </footer>
@@ -328,6 +339,9 @@ let running = false;
 let starting = false;
 let session = 0;
 
+let framePhoto = null;
+let photoUrl = null;
+let photoGeneration = 0;
 let currentAngle = null;
 let maximumAngle = null;
 
@@ -510,6 +524,7 @@ function stopCamera() {
     0,0,canvas.width,canvas.height
   );
 
+  framePhoto = null;
   currentAngle = null;
 
   $('angle').textContent = '—';
@@ -534,6 +549,7 @@ function drawResults(results) {
 
   const ctx = canvas.getContext('2d');
 
+  framePhoto = null;
   currentAngle = null;
 
   $('angle').textContent = '—';
@@ -622,6 +638,18 @@ function drawResults(results) {
     ctx.fill();
 
   });
+  // Use the exact image supplied with the pose result, not a later video frame.
+  if (results.image) {
+    const w = canvas.width, h = canvas.height;
+    const shot = document.createElement('canvas');
+    shot.width = w; shot.height = h;
+    const sc = shot.getContext('2d');
+    sc.drawImage(results.image,0,0,w,h);
+    sc.drawImage(canvas,0,0);
+    const head = landmarks.slice(0,11).filter(p => p && p.visibility >= 0.5 && Number.isFinite(p.x) && Number.isFinite(p.y));
+    framePhoto = {shot, head, angle:currentAngle, side:$('side').value, mode:$('mode').value, time:new Date()};
+  }
+
 
 }
 
@@ -653,7 +681,9 @@ function captureAngle() {
 // =====================================
 
 function resetValues() {
+  clearPhoto();
 
+  framePhoto = null;
   currentAngle = null;
   maximumAngle = null;
 
@@ -718,7 +748,9 @@ async function copyResult() {
 $('side').onchange = resetValues;
 
 $('mode').onchange = function() {
+  clearPhoto();
 
+  framePhoto = null;
   currentAngle = null;
   maximumAngle = null;
 
@@ -742,7 +774,61 @@ $('facing').onchange = function() {
 
 };
 
-window.addEventListener('pagehide',stopCamera);
+function clearPhoto() {
+  photoGeneration++;
+  if(photoUrl) URL.revokeObjectURL(photoUrl);
+  photoUrl = null;
+  $('photoPreview').removeAttribute('src');
+  $('photoPreview').hidden = true;
+  $('downloadPhoto').disabled = true;
+  $('photoStatus').textContent = '';
+}
+function capturePhoto() {
+  const f = framePhoto;
+  if(!running || !f || f.side !== $('side').value || f.mode !== $('mode').value || Date.now()-f.time.getTime()>1500) {
+    $('photoStatus').textContent = 'ยังไม่มีภาพและองศาล่าสุดที่ชัดเจน'; return;
+  }
+  clearPhoto();
+  const generation = photoGeneration;
+  const w=f.shot.width,h=f.shot.height;
+  const out=document.createElement('canvas');
+  out.width=w; out.height=h+Math.round(w*0.24);
+  const c=out.getContext('2d');
+  c.drawImage(f.shot,0,0);
+  if($('hideFace').checked) {
+    if(f.head.length<3) { $('photoStatus').textContent='ไม่พบตำแหน่งใบหน้าชัดเจน จึงไม่สร้างภาพ กรุณาใช้ภาพทดลองที่ไม่ระบุตัวบุคคล'; return; }
+    const xs=f.head.map(p=>p.x*w),ys=f.head.map(p=>p.y*h);
+    const pad=Math.max(w*0.045,(Math.max(...xs)-Math.min(...xs))*0.8,(Math.max(...ys)-Math.min(...ys))*0.8);
+    c.fillStyle='#172b3a';
+    c.fillRect(Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad);
+  }
+  c.fillStyle='#0f766e'; c.fillRect(0,h,w,out.height-h);
+  c.fillStyle='white'; c.font=`bold ${Math.round(w*0.045)}px Arial`;
+  const mode=f.mode==='flex'?'Flexion':'Abduction';
+  const side=f.side==='left'?'ซ้าย':'ขวา';
+  c.fillText(`${mode} ${f.angle}° | ข้อไหล่${side}`,w*0.035,h+w*0.065);
+  c.font=`${Math.round(w*0.028)}px Arial`;
+  c.fillText(f.time.toLocaleString('th-TH'),w*0.035,h+w*0.11);
+  c.fillText('SMART PT LAPLAE | Smart Shoulder 360° V2.2',w*0.035,h+w*0.15);
+  c.fillText('ผลทดลอง มุมฉาย 2 มิติ ยังไม่ผ่านการตรวจสอบทางคลินิก',w*0.035,h+w*0.19);
+  out.toBlob(blob=>{
+    if(generation!==photoGeneration) return;
+    if(!blob){$('photoStatus').textContent='สร้างภาพไม่สำเร็จ';return;}
+    photoUrl=URL.createObjectURL(blob);
+    $('photoPreview').src=photoUrl; $('photoPreview').hidden=false;
+    $('downloadPhoto').disabled=false;
+    saved[f.mode]=f.angle; $(f.mode).textContent=f.angle+'°';
+    $('photoStatus').textContent='เก็บค่าและภาพแล้ว กรุณาตรวจสอบภาพก่อนบันทึก';
+  },'image/jpeg',0.92);
+}
+function downloadPhoto(){
+  if(!photoUrl)return;
+  const a=document.createElement('a');a.href=photoUrl;
+  a.download='SmartShoulder_'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';
+  document.body.appendChild(a);a.click();a.remove();
+  $('photoStatus').textContent='ส่งคำขอบันทึกภาพแล้ว ตรวจสอบโฟลเดอร์ Downloads';
+}
+window.addEventListener('pagehide',()=>{stopCamera();clearPhoto();});
 
 </script>
 
